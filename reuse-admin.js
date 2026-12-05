@@ -1,7 +1,7 @@
 // The model can request a review, but cannot select either operation. The
 // Host owner chooses from an immutable server-side plan and approves the
 // selected scope using the existing native one-shot approval policy.
-import {resolveNatural,validateNaturalRoute} from './natural.js';
+import {readModelCatalog,resolveNatural,validateNaturalRoute} from './natural.js';
 import {defineTool,delegationDepthOf} from './tool.js';
 
 const name='schedule_admin_change_reused_model';
@@ -78,7 +78,7 @@ export function registerReuseAdmin(ctx,{managementPreset,routes,prepareReceiving
       const task=await ctx.schedule.view({id});
       // A pending new_once target does not already have a receiving Session.
       if(task?.id!==id||task.target?.kind!=='session')return cancel('review_requires_existing_reused_session');
-      const wanted=resolveNatural(await ctx.sessionController.modelCatalog(),model,thinking);
+      const wanted=resolveNatural(await readModelCatalog(ctx),model,thinking);
       if(!wanted.selection)return JSON.stringify(wanted);
       const to=Object.freeze(wanted.selection);
       if(Object.values(to).some(value=>value.length>160||/[\p{Cc}\p{Cf}]/u.test(value)))

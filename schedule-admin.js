@@ -3,7 +3,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { configuredSessionModel } from './observe.js';
 import { classifyScheduleWorkspace } from './workspace-scope.js';
-import { resolveNatural, validateNaturalRoute } from './natural.js';
+import { readModelCatalog,resolveNatural, validateNaturalRoute } from './natural.js';
 import { defineTool, delegationDepthOf } from './tool.js';
 
 const MAX_BATCH=10;
@@ -106,7 +106,7 @@ export function registerScheduleAdmin(ctx,overrides,{managementPreset,routes=new
           return block('inconsistent_model_action');
         let selected=null;
         if(action==='set'){
-          const resolved=resolveNatural(await ctx.sessionController.modelCatalog(),model,thinking);
+          const resolved=resolveNatural(await readModelCatalog(ctx),model,thinking);
           if(!resolved.selection)return JSON.stringify(resolved);
           selected=Object.freeze(resolved.selection);
           if(Object.values(selected).some(value=>value.length>160||/[\p{Cc}\p{Cf}]/u.test(value)))

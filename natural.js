@@ -1,3 +1,12 @@
+// The host moved the same catalog from the Session to the Models controller.
+export async function readModelCatalog(ctx) {
+  const models = ctx.get?.('modelController');
+  if (typeof models?.catalog === 'function') return models.catalog();
+  const sessions = ctx.sessionController;
+  if (typeof sessions?.modelCatalog === 'function') return sessions.modelCatalog();
+  throw new Error('This DSH host does not expose a supported model catalog; no schedule was changed.');
+}
+
 const normalize=value=>String(value??'').normalize('NFKC').trim().toLowerCase();
 const aliases=new Map([
   ['低','low'],['低思考','low'],['思考低','low'],['低档','low'],

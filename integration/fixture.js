@@ -2,7 +2,7 @@ import { verifyUpgrade, seedUpgrade, upgradePrefix } from './upgrade-fixture.js'
 import {installStartupBriefing,marker} from './startup-briefing.js';
 import {verifyOverrides} from './override-fixture.js';
 const { LlmAdapter } = await import(process.env.DSH_E2E_LLM_MODULE);
-import {appendFileSync,mkdirSync,realpathSync,writeFileSync,unlinkSync} from 'node:fs';
+import {appendFileSync,mkdirSync,realpathSync,writeFileSync,unlinkSync,existsSync,renameSync} from 'node:fs';
 import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 export const name='schedule-model-e2e';
@@ -147,6 +147,9 @@ export function apply(ctx) {
       await ctx.schedule.edit({id:nativeStaging.id,action:'delete'},presetSource.sessionId);
       const beforeFailed=(await ctx.schedule.list()).total;
       const failurePath=join(process.env.DSH_HOME,'profiles','web','schedule-model-overrides');
+      const parked = failurePath + '.fixture-parked';
+      const restore = existsSync(failurePath);
+      if (restore) renameSync(failurePath,parked);
       writeFileSync(failurePath,'force model store failure',{flag:'wx'});
       try{
         await creator.execute({title:'Must not arm',prompt:blockedPrompt,model:'ds',thinking:'低',intervalMinutes:60,
@@ -154,7 +157,7 @@ export function apply(ctx) {
         throw Error('Storage failure unexpectedly allowed');
       }catch(error){
         if(!/EEXIST/.test(error.message))throw error;
-      }finally{unlinkSync(failurePath);}
+      }finally{unlinkSync(failurePath);if(restore)renameSync(parked,failurePath);}
       log('fresh_failed_creation_cleaned',beforeFailed===(await ctx.schedule.list()).total);
       const linkedBefore=workspace.sessionIds.length;
       const fresh=JSON.parse(await creator.execute({title:'Fresh task mode',sessionTitle:'Pinned fresh title',

@@ -100,3 +100,15 @@ test('native preflight keeps valid omitted effort dynamic and catches only expli
   {code:'unsupported_reasoning_effort',...explicit});
  await assert.rejects(validateNaturalRoute(bad('NO_ADAPTER'),picked,signal),{code:'NO_ADAPTER'});
 });
+
+test('catalog supports the native Models controller and the older Session controller', async () => {
+  const {readModelCatalog} = await import('./natural.js');
+  const catalog = {groups: []};
+  const modern = {catalog() { assert.equal(this, modern); return catalog; }};
+  const legacy = {modelCatalog() { assert.equal(this, legacy); return catalog; }};
+  assert.equal(await readModelCatalog({get: key => key === 'modelController' ? modern : undefined}), catalog);
+  assert.equal(await readModelCatalog({get: () => undefined, sessionController: legacy}), catalog);
+  await assert.rejects(readModelCatalog({}), /no schedule was changed/);
+  const broken = {catalog() { throw new Error('catalog failed'); }};
+  await assert.rejects(readModelCatalog({get: () => broken, sessionController: legacy}), /catalog failed/);
+});

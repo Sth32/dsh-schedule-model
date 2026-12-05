@@ -3,7 +3,7 @@ import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute } from 'node:path';
 import { apply as installPin, selection } from './index.js';
 import { inspectLatest, configuredSessionModel } from './observe.js';
-import { resolveNatural, naturalTiming, validateNaturalRoute } from './natural.js';
+import { readModelCatalog,resolveNatural, naturalTiming, validateNaturalRoute } from './natural.js';
 import { defineTool, delegationDepthOf } from './tool.js';
 import { createScheduleOverrides, freshSetupPrefix } from './schedule-override.js';
 import { registerScheduleAdmin } from './schedule-admin.js';
@@ -121,7 +121,7 @@ function registerNatural(ctx, routes, getOverrides){
       const titles=ctx.get('sessionTitle');
       if(a.sessionTitle!==undefined&&!titles)
         throw new Error('This DSH profile cannot set an explicit session title.');
-      const resolved=resolveNatural(await ctx.sessionController.modelCatalog(),a.model,a.thinking);
+      const resolved=resolveNatural(await readModelCatalog(ctx),a.model,a.thinking);
       if(!resolved.selection) return JSON.stringify(resolved);
       const selected=resolved.selection;
       const routeError=await validateNaturalRoute(ctx.llm,selected,exec.signal);

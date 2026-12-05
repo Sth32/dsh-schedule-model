@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdir, open, readFile, rename, unlink } from 'node:fs/promises';
 import { isAbsolute, join } from 'node:path';
-import { resolveNatural, validateNaturalRoute } from './natural.js';
+import { readModelCatalog,resolveNatural, validateNaturalRoute } from './natural.js';
 import { defineTool, delegationDepthOf } from './tool.js';
 
 export const freshSetupPrefix='dsh-schedule-model/setup/';
@@ -273,7 +273,7 @@ export function createScheduleOverrides(ctx){
         },
       });
       const disposeUpdate=ctx.tools.register(mutate('update',async(args,exec)=>{
-        const resolved=resolveNatural(await ctx.sessionController.modelCatalog(),args.model,args.thinking);
+        const resolved=resolveNatural(await readModelCatalog(ctx),args.model,args.thinking);
         if(!resolved.selection)return {error:resolved};
         const error=await validateNaturalRoute(ctx.llm,resolved.selection,exec.signal);
         return error?{error}:resolved;
