@@ -1,0 +1,38 @@
+name: Publish verified DSH preview
+on:
+  push:
+    branches: [dsh-release-alpha1-20261212]
+    paths: ['.github/workflows/dsh-preview-release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dsh-preview-0.1.14-alpha.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Sth32/dsh-schedule-model'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify staged package
+        shell: bash
+        run: |
+          printf '%s  %s\n' '2828a8e7e619817bd2e242427e1aedcde749b261c2ddcb10dee54235d2c1fa98' '.github/dsh-release-assets/dsh-schedule-model-0.1.14-alpha.0.tgz' | sha256sum -c -
+          tar -xOzf '.github/dsh-release-assets/dsh-schedule-model-0.1.14-alpha.0.tgz' package/package.json | node -e 'const p=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if(p.name!=="dsh-schedule-model" || p.version!=="0.1.14-alpha.0" || p.engines.dsh!==">=0.2.2-rc.1 <0.3.0-0 || =0.3.0-alpha.1") process.exit(1)'
+      - name: Create and publish the prerelease
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view 'v0.1.14-alpha.0' --repo 'Sth32/dsh-schedule-model' --json url; then
+            echo 'Refusing to replace an existing release.' >&2
+            exit 1
+          fi
+          gh release create 'v0.1.14-alpha.0' '.github/dsh-release-assets/dsh-schedule-model-0.1.14-alpha.0.tgz' --repo 'Sth32/dsh-schedule-model' --target '8ef67b1e662358dc12805e9a9638bc31cae9eb67' --title 'v0.1.14-alpha.0 (DSH 0.3.0-alpha.1)' --notes-file '.github/dsh-release-assets/NOTES.md' --draft --prerelease --latest=false
+          gh release view 'v0.1.14-alpha.0' --repo 'Sth32/dsh-schedule-model' --json assets --jq '.assets[].name' | grep -Fx 'dsh-schedule-model-0.1.14-alpha.0.tgz'
+          gh release edit 'v0.1.14-alpha.0' --repo 'Sth32/dsh-schedule-model' --draft=false --latest=false
+          gh release view 'v0.1.14-alpha.0' --repo 'Sth32/dsh-schedule-model' --json url,isDraft,isPrerelease,assets
