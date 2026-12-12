@@ -72,6 +72,6 @@ dsh plugin --profile web add https://github.com/Sth32/dsh-schedule-model.git
 
 </details>
 
-安装范围：DSH 0.2.x，自 0.2.2-rc.1 起，不含 0.3.0 预发布。允许安装不等于逐版实测。
+兼容范围：保留 DSH 0.2.x（从 0.2.2-rc.1 起）。`0.1.14-alpha.0` 仅额外支持明确验证过的 DSH `0.3.0-alpha.1`，不含后续 alpha 或正式版。详见[测试范围](docs/TESTING.md#dsh-030-alpha1-预览兼容)。
 
 [维护指南](docs/MAINTENANCE.md) · [测试指南](docs/TESTING.md)

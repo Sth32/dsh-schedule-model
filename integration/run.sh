@@ -53,10 +53,10 @@ if [[ -n ${DSH_E2E_UPGRADE_FROM:-} ]]; then
     echo "A genuine upgrade requires different seed and candidate versions ($old_version)." >&2; exit 1;
   }
   export DSH_E2E_UPGRADE_SEED_VERSION="$old_version"
-  install "$old_package" "$old_version"
-  setup_fixture
   current_dsh="$dsh"
   dsh="${DSH_E2E_SEED_CLI:-$dsh}"
+  install "$old_package" "$old_version"
+  setup_fixture
   DSH_E2E_LLM_MODULE="${DSH_E2E_SEED_LLM_MODULE:-$DSH_E2E_LLM_MODULE}" DSH_E2E_UPGRADE_SEED=1 run_host
   dsh="$current_dsh"
   grep -q '"event":"upgrade_seed"' "$DSH_E2E_LOG"
