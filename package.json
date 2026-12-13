@@ -1,6 +1,6 @@
 {
   "name": "dsh-schedule-model",
-  "version": "0.1.14-alpha.0",
+  "version": "0.1.14-rc.0",
   "type": "module",
   "license": "MIT",
   "exports": {
@@ -8,7 +8,7 @@
     "./creator": "./creator.js"
   },
   "engines": {
-    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || =0.3.0-alpha.1"
+    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || =0.3.0-alpha.1 || =0.3.0-rc.1"
   },
   "files": [
     "LICENSE",
