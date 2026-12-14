@@ -1,0 +1,38 @@
+name: Publish verified Schedule Model v0.1.14
+on:
+  push:
+    branches: [dsh-release-v014-20261214]
+    paths: ['.github/workflows/dsh-stable-release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dsh-schedule-release-v0.1.14
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Sth32/dsh-schedule-model'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify exact candidate
+        shell: bash
+        run: |
+          printf '%s  %s\n' '3aac6af6bff14e2ec9a5abef64ec05b192a15e196188e74e79ae32d10687a9f0' '.github/dsh-release-assets/dsh-schedule-model-0.1.14.tgz' | sha256sum -c -
+          tar -xOzf '.github/dsh-release-assets/dsh-schedule-model-0.1.14.tgz' package/package.json | node -e 'const p=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if(p.name!=="dsh-schedule-model" || p.version!=="0.1.14" || p.engines.dsh!==">=0.2.2-rc.1 <0.3.0-0 || =0.3.0-alpha.1 || =0.3.0-rc.1") process.exit(1)'
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view 'v0.1.14' --repo 'Sth32/dsh-schedule-model' --json url; then
+            echo 'Refusing to replace an existing release.' >&2
+            exit 1
+          fi
+          gh release create 'v0.1.14' '.github/dsh-release-assets/dsh-schedule-model-0.1.14.tgz' --repo 'Sth32/dsh-schedule-model' --target 'f56515fe0835f87ca379081190ae77d195e454a5' --title 'v0.1.14' --notes-file '.github/dsh-release-assets/NOTES.md' --draft --latest=false
+          gh release view 'v0.1.14' --repo 'Sth32/dsh-schedule-model' --json assets --jq '.assets[].name' | grep -Fx 'dsh-schedule-model-0.1.14.tgz'
+          gh release edit 'v0.1.14' --repo 'Sth32/dsh-schedule-model' --draft=false --latest
+          gh release view 'v0.1.14' --repo 'Sth32/dsh-schedule-model' --json url,isDraft,isPrerelease,assets
