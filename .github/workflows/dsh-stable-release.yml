@@ -1,0 +1,38 @@
+name: Publish verified Schedule Model v0.1.16
+on:
+  push:
+    branches: [dsh-release-v0116-floor-20261214]
+    paths: ['.github/workflows/dsh-stable-release.yml']
+permissions:
+  contents: read
+concurrency:
+  group: dsh-schedule-model-v0.1.16
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Sth32/dsh-schedule-model'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Verify exact tested archive
+        shell: bash
+        run: |
+          printf '%s  %s\n' '60c84e9da368fb77906e09c4f7ec7a35dbf20c27809e87e6a2ed11d014fa7bd2' '.github/dsh-release-assets/dsh-schedule-model-0.1.16.tgz' | sha256sum -c -
+          for f in package/package.json; do
+            tar -xOzf '.github/dsh-release-assets/dsh-schedule-model-0.1.16.tgz' "$f" | node -e 'const p=JSON.parse(require('"'"'node:fs'"'"').readFileSync(0,'"'"'utf8'"'"'));if(!["dsh-schedule-model","dsh-external/dsh-schedule-model"].includes(p.name??p.id)||p.version!=="0.1.16"||p.engines.dsh!==">=0.2.2-rc.1")process.exit(1)'
+          done
+      - name: Publish only after all assets are attached
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(gh api 'repos/Sth32/dsh-schedule-model/git/ref/heads/main' --jq '.object.sha')" = '67bd2d6876383fdfe21209fd85efc4cdafdf9560'
+          if gh release view 'v0.1.16' --repo 'Sth32/dsh-schedule-model' --json url; then echo 'Release already exists; refusing to overwrite.' >&2; exit 1; fi
+          gh release create 'v0.1.16' '.github/dsh-release-assets/dsh-schedule-model-0.1.16.tgz' --repo 'Sth32/dsh-schedule-model' --target '67bd2d6876383fdfe21209fd85efc4cdafdf9560' --title 'v0.1.16' --notes-file '.github/dsh-release-assets/NOTES.md' --draft --latest=false
+          gh release view 'v0.1.16' --repo 'Sth32/dsh-schedule-model' --json assets --jq '.assets[].name' | grep -Fx 'dsh-schedule-model-0.1.16.tgz'
+          gh release edit 'v0.1.16' --repo 'Sth32/dsh-schedule-model' --draft=false --latest
+          gh release view 'v0.1.16' --repo 'Sth32/dsh-schedule-model' --json url,isDraft,isPrerelease,assets
