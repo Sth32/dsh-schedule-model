@@ -255,3 +255,29 @@ test('new candidate cannot retarget after losing its approved native workspace m
   assert.ok(result.unattachedDraft);
   assert.equal(f.edits.length,0);
 });
+
+test('new Host: dedicated preserves native workspace ID, guards all ordered environment roots across approval',async t=>{
+  const f=await fixture(t), second=join(f.cwd,'second');
+  await mkdir(second);
+  f.ws.defaultEnvironmentId='env-1';
+  let roots=[{kind:'dir',path:f.cwd},{kind:'dir',path:second}];
+  f.ctx.workspaceRegistry.environments={
+    mainDirectory:()=>f.cwd,get:id=>({id,resources:roots}),
+  };
+  delete f.ws.path;
+  const originalCreate=f.ctx.sessionController.create;
+  f.ctx.sessionController.create=async args=>{
+    const result=await originalCreate(args);
+    f.sessions.get(result.sessionId).cwd=f.cwd;
+    return result;
+  };
+  const first=await f.plan();
+  assert.equal(first.ok,true);
+  roots=roots.slice(0,1);
+  assert.deepEqual(await applyDedicated(f.ctx,first.plan),{ok:false,code:'source_location_changed'});
+  assert.equal(f.edits.length,0);
+  const secondPlan=await f.plan();
+  assert.equal(secondPlan.ok,true);
+  assert.equal((await applyDedicated(f.ctx,secondPlan.plan)).ok,true);
+  assert.equal(f.creates[0].workspaceId,f.ws.id);
+});

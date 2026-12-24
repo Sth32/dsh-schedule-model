@@ -42,6 +42,20 @@ export async function seedUpgrade(ctx,log){
     }
     rows.push(row);
   }
+  if(editor){
+    const path=join(cwd,'registered');mkdirSync(path,{recursive:true});
+    const ws=await ctx.workspaceRegistry.create(path);
+    const modern=typeof ctx.workspaceRegistry.environments?.mainDirectory==='function';
+    for(const stage of stages){
+      const record=await ctx.schedule.create({title:upgradePrefix+' (registered '+stage+')',
+        prompt:'Reply with identity-upgrade-sentinel-'+stage+' only.',
+        timing:{kind:'rrule',rrule:'DTSTART:20000115T120000Z\nRRULE:FREQ=DAILY'},
+        target:{kind:'new',create:{agentPreset:'schedule-beta',...(modern?{workspaceId:ws.id}:{cwd:path})}}},sessionId);
+      const v=JSON.parse(await editor.execute({identifier:record.id,model:'ds',thinking:'低'},exec));
+      assert.deepEqual(v.configured,expected);
+      log('workspace_migration_seed',{stage,id:record.id,path,workspaceId:ws.id,rrule:record.rrule,scheduledAt:record.scheduledAt});
+    }
+  }
   log('upgrade_seed',{mode:editor?'existing-override':'native-only',rows,alreadyReserved});
 }
 
@@ -83,4 +97,15 @@ export async function verifyUpgrade(ctx,log,restart){
   assert.deepEqual(observed,expected);
   assert.equal((await peek()).pending,null);
   log('upgrade_delivered',{stage,taskId:row.id,recipient:delivered.lastDelivery.targetSessionId,observed});
+  const registered=rows.find(r=>r.title===upgradePrefix+' (registered '+stage+')');
+  const ws=ctx.workspaceRegistry.list().find(w=>w.title==='registered');
+  assert.ok(ws);assert.ok(registered);assert.equal(registered.target.create.agentPreset,'schedule-beta');
+  const modern=typeof ctx.workspaceRegistry.environments?.mainDirectory==='function';
+  const path=join(process.env.DSH_HOME,'upgrade-workspace','registered');
+  assert.deepEqual(registered.target.create,modern?{agentPreset:'schedule-beta',workspaceId:ws.id}:{agentPreset:'schedule-beta',cwd:path});
+  const bound=await ctx.schedule.run({id:registered.id}); const recipient=bound.lastDelivery.targetSessionId;
+  const {agent:actual}=await ctx.sessionController.resolveAgent(recipient);
+  assert.ok(ws.sessionIds.includes(recipient));assert.equal(actual.session.header.cwd,path);
+  assert.deepEqual(actual.model.current(),expected);
+  log('workspace_migration_verified',{stage,id:registered.id,path,workspaceId:ws.id,rrule:registered.rrule,scheduledAt:registered.scheduledAt});
 }

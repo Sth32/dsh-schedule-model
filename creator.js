@@ -6,6 +6,7 @@ import { inspectLatest, configuredSessionModel } from './observe.js';
 import { readModelCatalog,resolveNatural, naturalTiming, validateNaturalRoute } from './natural.js';
 import { defineTool, delegationDepthOf } from './tool.js';
 import { createScheduleOverrides, freshSetupPrefix } from './schedule-override.js';
+import { targetLocation, usesWorkspaceIds } from './workspace-scope.js';
 import { registerScheduleAdmin } from './schedule-admin.js';
 import { registerReuseAdmin } from './reuse-admin.js';
 import { prepareReceivingSessionModel } from './receiving-session-model.js';
@@ -48,10 +49,10 @@ export function apply(ctx, config) {
     async execute({title,prompt,rrule,preset,cwd:explicitCwd},exec) {
       if (!exec.agent || delegationDepthOf(exec.agent)>0)
         throw new Error('A root session must request this scheduled task.');
-      const cwd=await scheduledWorkingDirectory(exec.agent,explicitCwd);
+      const location=await scheduledLocation(ctx,exec.agent,explicitCwd);
       exec.signal?.throwIfAborted();
       const task = await ctx.schedule.create({
-        title,prompt,timing:{kind:'rrule',rrule},target:{kind:'new',create:{agentPreset:preset,...(cwd===undefined?{}:{cwd})}}
+        title,prompt,timing:{kind:'rrule',rrule},target:{kind:'new',create:{agentPreset:preset,...location}}
       },exec.agent.session.id,exec.signal);
       return JSON.stringify({id:task.id,preset,scheduledAt:task.scheduledAt});
     },
@@ -127,7 +128,7 @@ function registerNatural(ctx, routes, getOverrides){
       const routeError=await validateNaturalRoute(ctx.llm,selected,exec.signal);
       if(routeError)return JSON.stringify(routeError);
       exec.signal?.throwIfAborted();
-      const targetOptions=await scheduledTargetOptions(exec.agent,a.cwd,selected,routes);
+      const targetOptions=await scheduledTargetOptions(ctx,exec.agent,a.cwd,selected,routes);
       if(a.sessionMode==='fresh_each_run')return createFresh(ctx,getOverrides(),
         {title,prompt:a.prompt.trim(),timing,create:targetOptions,selected,sessionTitle:a.sessionTitle===undefined?undefined:sessionTitle},exec);
       const create=await sessionCreationOptions(ctx,targetOptions);
@@ -151,7 +152,7 @@ function registerNatural(ctx, routes, getOverrides){
   }));
 }
 
-async function scheduledTargetOptions(agent,explicitCwd,selected,routes){
+async function scheduledTargetOptions(ctx,agent,explicitCwd,selected,routes){
   const request={};
   const livePresets=agent.ctx?.get('agentPresets');
   const preset=livePresets?.composedPreset(agent.ctx);
@@ -162,13 +163,19 @@ async function scheduledTargetOptions(agent,explicitCwd,selected,routes){
       throw new Error('This conversation preset pins a conflicting model or thinking level. Switch to an unpinned preset and retry.');
     request.agentPreset=preset;
   }
+  return {...request,...await scheduledLocation(ctx,agent,explicitCwd)};
+}
+
+async function scheduledLocation(ctx,agent,explicitCwd){
   const cwd=await scheduledWorkingDirectory(agent,explicitCwd);
-  return {...request,...(cwd===undefined?{}:{cwd})};
+  return targetLocation(ctx.get('workspaceRegistry'),agent.session.id,cwd,explicitCwd!==undefined);
 }
 
 async function sessionCreationOptions(ctx,{cwd,...request}){
   if(cwd!==undefined){
-    const workspace=await ctx.get('workspaceRegistry')?.resolveByPath(cwd);
+    const registry=ctx.get('workspaceRegistry');
+    if(usesWorkspaceIds(registry))return {...request,cwd};
+    const workspace=await registry?.resolveByPath(cwd);
     if(workspace===undefined)request.cwd=cwd;
     else request.workspaceId=workspace.id;
   }
@@ -191,7 +198,8 @@ async function createFresh(ctx,overrides,{create,selected,sessionTitle,...reques
   const actor=exec.agent.session.id;
   exec.signal?.throwIfAborted();
   const task=await ctx.schedule.create({...request,target:{kind:'new',create:{...create,agentPreset:stagingPreset}}},actor,exec.signal);
-  if(!task.updatedAt||task.target?.kind!=='new'||task.target.create?.agentPreset!==stagingPreset)
+  if(!task.updatedAt||task.target?.kind!=='new'||task.target.create?.agentPreset!==stagingPreset
+      ||task.target.create?.cwd!==create.cwd||task.target.create?.workspaceId!==create.workspaceId)
     throw new Error(`Fresh schedule setup not verified (${task.id}); inspect the task before retrying.`);
   try{
     await overrides.prepareFresh(task.id,selected,sessionTitle,exec.signal);
@@ -214,7 +222,8 @@ async function createFresh(ctx,overrides,{create,selected,sessionTitle,...reques
     throw new Error(`Fresh schedule activation was not confirmed (${task.id}); inspect this task before retrying.`,{cause:error});
   }
   if(armed?.id!==task.id||armed.status!=='active'||armed.target?.kind!=='new'
-      ||armed.target.create?.agentPreset!==create.agentPreset||armed.target.create?.cwd!==create.cwd)
+      ||armed.target.create?.agentPreset!==create.agentPreset||armed.target.create?.cwd!==create.cwd
+      ||armed.target.create?.workspaceId!==create.workspaceId)
     throw new Error(`Fresh schedule activation was not confirmed (${task.id}); inspect this task before retrying.`);
   return JSON.stringify({id:task.id,scheduledAt:armed.scheduledAt,configured:selected,target:{kind:'new'},sessionReuse:false});
 }

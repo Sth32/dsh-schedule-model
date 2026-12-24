@@ -33,6 +33,7 @@ install() {
 setup_fixture() {
 mkdir -p "$profile/node_modules/local-dsh-schedule-e2e"
 printf '%s\n' '{"name":"local-dsh-schedule-e2e","type":"module","exports":"./index.js"}' > "$profile/node_modules/local-dsh-schedule-e2e/package.json"
+cp "$root/integration/workspace-fixture.js" "$profile/node_modules/local-dsh-schedule-e2e/workspace-fixture.js"
 cp "$root/integration/fixture.js" "$profile/node_modules/local-dsh-schedule-e2e/index.js"
 cp "$root/integration/startup-briefing.js" "$profile/node_modules/local-dsh-schedule-e2e/startup-briefing.js"
 cp "$root/integration/override-fixture.js" "$profile/node_modules/local-dsh-schedule-e2e/override-fixture.js"

@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { realpath, stat } from 'node:fs/promises';
 import { isAbsolute, win32 } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
+import { mainDirectoryOf, usesWorkspaceIds } from './workspace-scope.js';
 import { validateNaturalRoute } from './natural.js';
 
 const taskId=/^schedule-[A-Za-z0-9_-]{1,100}$/;
@@ -46,7 +47,8 @@ function sameDirectory(a,b){
 
 function sameDedicatedLocation(actual,expected){
   return actual?.ok===true&&sameDirectory(actual,expected)&&actual.workspaceId===expected.workspaceId&&
-    actual.workspaceTitle===expected.workspaceTitle&&actual.preset===expected.preset;
+    actual.workspaceTitle===expected.workspaceTitle&&actual.preset===expected.preset&&
+    isDeepStrictEqual(actual.environment,expected.environment);
 }
 
 async function lookup(ctx,id){
@@ -68,13 +70,23 @@ async function source(ctx,sessionId,signal){
   const matches=registry.list().filter(workspace=>workspace.sessionIds.includes(sessionId));
   if(matches.length>1)return no('source_workspace_unavailable');
   const workspace=matches[0];
+  let main,environment;
   if(workspace){
     if(typeof workspace.id!=='string'||!workspace.id)return no('source_workspace_unavailable');
     // The registry supplies membership, not permission to assume its saved
     // path spelling is current. Verify the two filesystem identities.
     let workspaceIdentity;
-    try{workspaceIdentity=await directory(workspace.path);}catch{}
+    try{main=mainDirectoryOf(registry,workspace);workspaceIdentity=await directory(main);}catch{}
     if(!sameDirectory(identity,workspaceIdentity))return no('source_workspace_unavailable');
+    if(usesWorkspaceIds(registry)){
+      const env=registry.environments.get(workspace.defaultEnvironmentId);
+      if(!env?.resources?.length||env.resources.some(x=>x.kind!=='dir'))return no('source_workspace_unavailable');
+      try{
+        const roots=await Promise.all(env.resources.map(x=>directory(x.path)));
+        if(roots.some(x=>!x)||!sameDirectory(roots[0],identity))return no('source_workspace_unavailable');
+        environment={id:env.id,roots};
+      }catch{return no('source_workspace_unavailable');}
+    }
   }
   signal.throwIfAborted();
   const projected=await ctx.sessionController.projections({sessionId},signal);
@@ -82,9 +94,9 @@ async function source(ctx,sessionId,signal){
     return no('source_preset_unverified');
   const preset=projected.values.agentPreset??ctx.agentPresets.defaultId;
   if(!label(preset))return no('source_preset_unverified');
-  const workspaceTitle=workspace&&typeof workspace.title==='string'&&workspace.title!==workspace.path&&workspace.title!==identity.cwd
+  const workspaceTitle=workspace&&typeof workspace.title==='string'&&workspace.title!==main&&workspace.title!==identity.cwd
     ?display(workspace.title):null;
-  return {ok:true,...identity,workspaceId:workspace?.id??null,workspaceTitle,preset};
+  return {ok:true,...identity,...(environment?{environment}:{}),workspaceId:workspace?.id??null,workspaceTitle,preset};
 }
 
 function preservePresetRoute(preset,route,routes){

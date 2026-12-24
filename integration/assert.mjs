@@ -97,3 +97,17 @@ assert.equal(by('fresh_mock_request').length,freshRuns.length);
 assert.ok(by('fresh_mock_request').every(({provider,model,effort,text})=>
   provider==='deepseek-test'&&model==='alpha'&&effort==='low'&&text.includes('fixture-fresh-mode')));
 if(process.env.DSH_E2E_FRESH_LONG==='1')assert.deepEqual(by('fresh_distinct'),[true]);
+
+assert.deepEqual(by('strict_blocked_and_resumed'),[{corruptRequests:0,unavailableRequests:0,resumedRequests:1,sameReservation:true}]);
+console.log('PASS: corrupt and unavailable routes sent zero prompts; repaired same reservation emitted one exact mock request');
+
+if(by('workspace_migration_seed').length){
+  assert.deepEqual(by('workspace_migration_verified'),by('workspace_migration_seed'));
+  assert.deepEqual(by('workspace_migration_request'),['upgrade','restart'].map(stage=>({stage,provider:'deepseek-test',model:'alpha',effort:'low'})));
+  console.log('PASS: two registered scheduled tasks retained IDs, exact workspace/directory, rules and next due time; both hit the pinned mock after host upgrade and cold restart');
+}
+
+if(by('workspace_identity_contract')[0]==='explicit-id'){
+  assert.deepEqual(by('multi_workspace_ids'),[{matchedExactId:true,siblingNotChosen:true,ambiguousCreates:0}]);
+  console.log('PASS: two workspaces shared a main directory, explicit ambiguity created nothing and inherited task stayed in its exact workspace');
+}

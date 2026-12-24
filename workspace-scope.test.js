@@ -30,3 +30,31 @@ test('failed or ambiguous membership is unknown; absolute native root title stay
   const root={id:'w-root',title:'/mnt/root',path:'/mnt/root',sessionIds:[]};
   assert.deepEqual(await classify({list:()=>[root]},fresh(root.path),'free-agent'),{scope:'other',id:root.id});
 });
+
+import {targetLocation} from './workspace-scope.js';
+const modernOne={id:'workspace-A',defaultEnvironmentId:'env-A',title:'A',sessionIds:['actorA']};
+const modernTwo={id:'workspace-B',defaultEnvironmentId:'env-B',title:'B',sessionIds:['actorB']};
+const modern={list:()=>[modernTwo,modernOne],environments:{mainDirectory:()=>'/edition/shared'},
+  findByMainDirectory:async path=>path==='/edition/shared'?[modernTwo,modernOne]:[]};
+test('new Host: native ID defines membership even with identical main directories',async()=>{
+  const fresh=create=>({target:{kind:'new',create}});
+  assert.deepEqual(await classify(modern,fresh({workspaceId:modernOne.id}),'actorA'),{scope:'current',id:modernOne.id,title:'A'});
+  assert.deepEqual(await classify(modern,fresh({workspaceId:modernTwo.id}),'actorA'),{scope:'other',id:modernTwo.id,title:'B'});
+  assert.deepEqual(await classify(modern,fresh({cwd:'/edition/shared'}),'actorA'),{scope:'unassigned'});
+  assert.deepEqual(await classify(modern,fresh({workspaceId:'missing'}),'actorA'),{scope:'unknown'});
+  assert.deepEqual(await classify(modern,fresh({workspaceId:modernOne.id,cwd:'/edition/shared'}),'actorA'),{scope:'unknown'});
+});
+test('new Host: duplicate main preserves source identity and never guesses the first registration',async()=>{
+  for(const explicit of [true,false])
+    assert.deepEqual(await targetLocation(modern,'actorA','/edition/shared',explicit),{workspaceId:modernOne.id});
+  await assert.rejects(targetLocation(modern,'unassigned','/edition/shared',true),/Multiple workspaces/);
+  assert.deepEqual(await targetLocation(modern,'unassigned','/edition/shared',false),{cwd:'/edition/shared'});
+  assert.deepEqual(await targetLocation(modern,'actorA','/unregistered',true),{cwd:'/unregistered'});
+  await assert.rejects(targetLocation(modern,'actorA','/unexpected',false),/differs/);
+});
+test('new Host: a single explicit directory retains its unique registered workspace; optional legacy APIs unchanged',async()=>{
+  const single={...modern,findByMainDirectory:async()=>[modernTwo]};
+  assert.deepEqual(await targetLocation(single,'unassigned','/edition/shared',true),{workspaceId:modernTwo.id});
+  assert.deepEqual(await targetLocation(registry,'actor',one.path,false),{cwd:one.path});
+  assert.deepEqual(await targetLocation(registry,'actor',undefined,false),{});
+});

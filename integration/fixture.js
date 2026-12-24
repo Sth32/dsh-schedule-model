@@ -1,3 +1,4 @@
+import {verifyStrictDelivery,verifyModernWorkspaceIds} from './workspace-fixture.js';
 import { verifyUpgrade, seedUpgrade, upgradePrefix } from './upgrade-fixture.js';
 import {installStartupBriefing,marker} from './startup-briefing.js';
 import {verifyOverrides} from './override-fixture.js';
@@ -16,6 +17,8 @@ class Local extends LlmAdapter {
   }
   async *stream(options) {
     const text=options.messages.flatMap(m=>m.role==='user'&&Array.isArray(m.content)?m.content.map(x=>x.text??''):[]).join(' ');
+    for (const stage of ['upgrade','restart']) if(text.includes('identity-upgrade-sentinel-'+stage))log('workspace_migration_request',{stage,provider:options.provider,model:options.model,effort:options.reasoningEffort});
+    if(text.includes('workspace-reservation-sentinel'))log('strict_probe_request',{provider:options.provider,model:options.model,effort:options.reasoningEffort});
     if(text.includes(marker)&&text.includes('fixture-briefing-override'))
       log('startup_briefing_request',{provider:options.provider,model:options.model,reasoningEffort:options.reasoningEffort});
     if(text.includes('fixture-must-not-fallback')||text.includes('fixture-fresh-mode'))
@@ -131,6 +134,10 @@ export function apply(ctx) {
       const cwd=join(process.env.DSH_HOME,'test-schedule-workspace');
       mkdirSync(cwd,{recursive:true});
       const workspace=await ctx.workspaceRegistry.create(cwd);
+      const modern=typeof ctx.workspaceRegistry.environments?.mainDirectory==='function';
+      log('workspace_identity_contract',modern?'explicit-id':'legacy-cwd');
+      const sameTarget=create=>modern?create.workspaceId===workspace.id&&create.cwd===undefined:
+        create.cwd===realpathSync(cwd)&&create.workspaceId===undefined;
       const presetSource=await ctx.sessionController.create({agentPreset:'schedule-alpha'});
       const {agent:presetAgent}=await ctx.sessionController.resolveAgent(presetSource.sessionId);
       const blockedPrompt='fixture-must-not-fallback';
@@ -165,7 +172,7 @@ export function apply(ctx) {
         dailyTimes:['04:30','12:30','18:30'],timeZone:'Asia/Singapore',cwd},{agent:presetAgent,signal}));
       const freshRow=await ctx.schedule.view({id:fresh.id});
       log('fresh_created',{newTarget:freshRow.target.kind==='new',noSession:workspace.sessionIds.length===linkedBefore,
-        unchangedPreset:freshRow.target.create.agentPreset==='schedule-alpha',cwd:freshRow.target.create.cwd===realpathSync(cwd),
+        unchangedPreset:freshRow.target.create.agentPreset==='schedule-alpha',cwd:sameTarget(freshRow.target.create),
         recurrence:/BYHOUR=4,12,18/.test(freshRow.rrule)});
       const runFresh=async()=>{
         const result=await ctx.schedule.run({id:fresh.id});
@@ -212,7 +219,7 @@ export function apply(ctx) {
       const explicit=JSON.parse(await legacyCreator.execute({...basePreset,title:'legacy-explicit',cwd},
         {agent:presetAgent,signal}));
       const legacyCreated=await Promise.all([inherited,explicit].map(({id})=>ctx.schedule.view({id})));
-      log('legacy_workdir',legacyCreated.map(x=>x.target.create.cwd===realpathSync(cwd)));
+      log('legacy_workdir',legacyCreated.map(x=>sameTarget(x.target.create)));
       const legacyDelivered=await ctx.schedule.run({id:inherited.id});
       const legacySession=legacyDelivered.lastDelivery?.targetSessionId;
       if(!legacySession)throw new Error('Legacy preset run did not deliver');
@@ -237,6 +244,8 @@ export function apply(ctx) {
       const hidden=JSON.parse(await query.execute({identifier:'legacy'},exec));
       log('query_hidden',hidden);
       await verifyOverrides(ctx,log);
+      await verifyStrictDelivery(ctx,log,agent);
+      if(modern)await verifyModernWorkspaceIds(ctx,log,workspace,sourceAgent,presetAgent);
     } catch(error){log('error',error.stack);}
   },1800);
   ctx.effect(()=>()=>clearTimeout(timer),'fixture-timer');
